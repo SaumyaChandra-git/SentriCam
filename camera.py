@@ -4,6 +4,8 @@ from time import monotonic
 
 import cv2
 
+from detector import Detector
+
 logger = logging.getLogger(__name__)
 
 
@@ -12,6 +14,7 @@ class Camera:
 
     def __init__(self, source=0):
         self.source = source
+        self.detector = Detector()
         self._changed = Condition()
         self._stop = Event()
         self._worker = Thread(target=self._capture, name="capture", daemon=True)
@@ -45,6 +48,7 @@ class Camera:
                     if capture.isOpened():
                         self._publish(capture)
                 finally:
+                    self.detector.reset()
                     capture.release()
             except cv2.error:
                 logger.exception("OpenCV capture error")
@@ -63,6 +67,11 @@ class Camera:
             ok, frame = capture.read()
             if not ok or frame is None:
                 return
+            boxes = self.detector.submit(frame)
+            if boxes:
+                frame = frame.copy()
+                for x1, y1, x2, y2 in boxes:
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 100), 2)
             ok, buffer = cv2.imencode(".jpg", frame)
             if not ok:
                 return
@@ -77,5 +86,6 @@ class Camera:
         with self._changed:
             self._stop.set()
             self._changed.notify_all()
+        self.detector.close()
         if self._worker.is_alive():
             self._worker.join(timeout=2)

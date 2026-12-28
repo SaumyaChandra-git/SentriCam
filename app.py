@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, Response, render_template
+from flask import Flask, Response, render_template, request
 
 from camera import Camera
 
@@ -11,7 +11,17 @@ camera = Camera(int(source) if source.isdecimal() else source)
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", detection=camera.detector.status())
+
+
+@app.route("/detection", methods=["GET", "POST"])
+def detection():
+    if request.method == "POST":
+        data = request.get_json()
+        if not isinstance(data, dict) or not isinstance(data.get("enabled"), bool):
+            return {"error": "Expected a boolean enabled field"}, 400
+        camera.detector.set_enabled(data["enabled"])
+    return camera.detector.status()
 
 
 def generate_frames():

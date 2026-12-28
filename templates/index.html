@@ -2,12 +2,49 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>SentriCam Live</title>
 </head>
 <body>
     <h1>LIVE STREAMING</h1>
+    <p>
+        <label>
+            <input id="detect" type="checkbox" {% if detection.enabled %}checked{% endif %}>
+            Person detection (all viewers)
+        </label>
+        <output id="status">{{ detection.state }}</output>
+    </p>
     <div>
-        <img src="{{url_for('video')}}" width="50%">
+        <img src="{{url_for('video')}}" width="50%" alt="Live camera feed">
     </div>
+    <script>
+        const toggle = document.getElementById("detect");
+        const statusText = document.getElementById("status");
+        let revision = 0;
+
+        async function syncDetection(update = false) {
+            if (toggle.disabled) return;
+            const current = ++revision;
+            if (update) toggle.disabled = true;
+            try {
+                const response = await fetch("{{ url_for('detection') }}", update ? {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({enabled: toggle.checked})
+                } : {cache: "no-store"});
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (current !== revision) return;
+                toggle.checked = data.enabled;
+                statusText.textContent = data.state;
+            } catch {
+                if (current === revision) statusText.textContent = "Status unavailable";
+            } finally {
+                if (update) toggle.disabled = false;
+            }
+        }
+
+        toggle.addEventListener("change", () => syncDetection(true));
+        setInterval(syncDetection, 2000);
+    </script>
 </body>
 </html>
