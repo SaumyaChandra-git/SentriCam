@@ -3,6 +3,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SentriCam Live</title>
+    <style>
+        body { font: 1rem system-ui; max-width: 1100px; margin: auto; padding: 1rem; }
+        #events { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+        figure { margin: 0; }
+        figure img { width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #111; }
+        figcaption { font-size: .9rem; }
+    </style>
 </head>
 <body>
     <h1>LIVE STREAMING</h1>
@@ -16,7 +23,28 @@
     <div>
         <img src="{{url_for('video')}}" width="50%" alt="Live camera feed">
     </div>
+    <h2>Latest 10 presence events</h2>
+    <section id="events">{% include "_events.html" %}</section>
     <script>
+        const historyPanel = document.getElementById("events");
+        let previous = historyPanel.innerHTML;
+        async function refreshEvents() {
+            try {
+                const response = await fetch("{{ url_for('latest_events') }}", {cache: "no-store"});
+                if (!response.ok) return;
+                const html = await response.text();
+                if (html !== previous) {
+                    historyPanel.innerHTML = html;
+                    previous = html;
+                }
+            } catch (error) {
+                console.warn("Could not refresh events", error);
+            } finally {
+                setTimeout(refreshEvents, 5000);
+            }
+        }
+        setTimeout(refreshEvents, 5000);
+
         const toggle = document.getElementById("detect");
         const statusText = document.getElementById("status");
         let revision = 0;

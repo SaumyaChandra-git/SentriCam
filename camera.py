@@ -12,22 +12,22 @@ logger = logging.getLogger(__name__)
 class Camera:
     """One producer publishes the latest JPEG to all viewers in this process."""
 
-    def __init__(self, source=0):
+    def __init__(self, source, events):
         self.source = source
-        self.detector = Detector()
+        self.detector = Detector(events)
         self._changed = Condition()
         self._stop = Event()
         self._worker = Thread(target=self._capture, name="capture", daemon=True)
         self._jpeg = None
         self._sequence = 0
 
-    def frames(self):
+    def start(self):
         with self._changed:
-            if self._stop.is_set():
-                return
-            if not self._worker.is_alive():
+            if not self._stop.is_set() and not self._worker.is_alive():
+                self.detector.set_enabled(True)
                 self._worker.start()
 
+    def frames(self):
         seen = 0
         while True:
             with self._changed:

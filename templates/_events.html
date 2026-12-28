@@ -1,0 +1,12 @@
+{% for event in events %}
+<figure>
+    {% set image = url_for('snapshot', filename=event.snapshot.split('/')[-1]) %}
+    <a href="{{ image }}"><img src="{{ image }}" alt="Person detected at {{ event.recorded_at }}"></a>
+    <figcaption>
+        <time datetime="{{ event.recorded_at }}">{{ event.recorded_at[:19] | replace('T', ' ') }} UTC</time>
+        <br>{{ "%.1f%%" | format(event.confidence * 100) }} confidence
+    </figcaption>
+</figure>
+{% else %}
+<p>No presence events recorded yet.</p>
+{% endfor %}

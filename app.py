@@ -1,17 +1,32 @@
+import atexit
 import os
 
-from flask import Flask, Response, render_template, request
+from flask import Flask, Response, render_template, request, send_from_directory
 
 from camera import Camera
+from presence import EventStore
 
 app = Flask(__name__)
 source = os.getenv("VIDEO_SOURCE") or "0"
-camera = Camera(int(source) if source.isdecimal() else source)
+events = EventStore(app.root_path)
+camera = Camera(int(source) if source.isdecimal() else source, events)
+camera.start()
+atexit.register(camera.close)
 
 
 @app.get("/")
 def index():
-    return render_template("index.html", detection=camera.detector.status())
+    return render_template("index.html", detection=camera.detector.status(), events=events.latest())
+
+
+@app.get("/events")
+def latest_events():
+    return render_template("_events.html", events=events.latest())
+
+
+@app.get("/snapshots/<filename>")
+def snapshot(filename):
+    return send_from_directory(events.root / "snapshots", filename)
 
 
 @app.route("/detection", methods=["GET", "POST"])
@@ -37,7 +52,4 @@ def video():
 
 
 if __name__ == "__main__":
-    try:
-        app.run(host="127.0.0.1", debug=False, threaded=True)
-    finally:
-        camera.close()
+    app.run(host="127.0.0.1", debug=False, threaded=True)
