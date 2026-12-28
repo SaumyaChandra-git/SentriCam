@@ -1,30 +1,33 @@
-from flask import Flask, render_template, Response
-import cv2
+import os
 
-app=Flask(__name__)
-camera=cv2.VideoCapture(0)
+from flask import Flask, Response, render_template
 
-@app.route('/')
+from camera import Camera
+
+app = Flask(__name__)
+source = os.getenv("VIDEO_SOURCE") or "0"
+camera = Camera(int(source) if source.isdecimal() else source)
+
+
+@app.get("/")
 def index():
-    return render_template('index.html')
+    return render_template("index.html")
+
 
 def generate_frames():
-   while True:
-       
-        ## read the camera frames
-        success,frame = camera.read()
-        if not success:
-            break
-        else:
-            ret, buffer=cv2.imencode('.jpg',frame )
-            frame=buffer.tobytes()
-        yield(b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-       
+    for jpeg in camera.frames():
+        yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
 
-@app.route('/video')
+
+@app.get("/video")
 def video():
-    return Response(generate_frames(),mimetype='multipart/x-mixed-replace; boundary=frame')
+    return Response(
+        generate_frames(), content_type="multipart/x-mixed-replace; boundary=frame"
+    )
 
-if __name__=="__main__":
-    app.run(debug=True)
+
+if __name__ == "__main__":
+    try:
+        app.run(host="127.0.0.1", debug=False, threaded=True)
+    finally:
+        camera.close()
