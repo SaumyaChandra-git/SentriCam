@@ -1,7 +1,11 @@
 import logging
+import os
 from datetime import datetime, timezone
+from math import isfinite
 from threading import Condition, Thread
 from time import monotonic
+
+import torch
 
 from presence import Presence
 
@@ -10,6 +14,10 @@ class Detector:
     """A single replaceable input slot keeps slow inference off the capture path."""
 
     def __init__(self, events):
+        rate = float(os.getenv("INFERENCE_FPS", "5"))
+        if not isfinite(rate) or rate <= 0:
+            raise ValueError("INFERENCE_FPS must be a positive finite number")
+        self._interval = 1 / rate
         self._events = events
         self._presence = Presence()
         self._ready = Condition()
@@ -18,12 +26,14 @@ class Detector:
         self._enabled = False
         self._state = "Off"
         self._generation = 0
+        self._inferences = 0
         self._pending = None
         self._boxes = []
 
     def status(self):
         with self._ready:
-            return {"enabled": self._enabled, "state": self._state}
+            return {"enabled": self._enabled, "state": self._state,
+                    "inferences": self._inferences}
 
     def reset(self):
         with self._ready:
@@ -57,6 +67,7 @@ class Detector:
 
     def _run(self):
         model = None
+        next_start = monotonic()
         while True:
             with self._ready:
                 self._ready.wait_for(lambda: self._closed or self._pending is not None)
@@ -66,6 +77,11 @@ class Detector:
                 if model is None:
                     self._state = "Loading model"
                 else:
+                    # Release the lock while waiting so capture can replace the frame.
+                    remaining = next_start - monotonic()
+                    if remaining > 0:
+                        self._ready.wait(timeout=min(remaining, 60))
+                        continue
                     frame, observed, timestamp = self._pending
                     self._pending = None
 
@@ -73,8 +89,13 @@ class Detector:
                 if model is None:
                     from ultralytics import YOLO
 
+                    threads = int(os.getenv("TORCH_NUM_THREADS", "2"))
+                    torch.set_num_threads(threads)
                     model = YOLO("yolo11n.pt")
+                    # Ultralytics resets CPU threads during device selection.
+                    model.add_callback("on_predict_start", lambda _: torch.set_num_threads(threads))
                     continue  # Pick up the newest frame after loading.
+                next_start = monotonic() + self._interval
                 result = model.predict(frame, classes=[0], verbose=False)[0]
                 boxes = result.boxes.xyxy.int().cpu().tolist()
                 confidence = result.boxes.conf.max().item() if boxes else None
@@ -87,6 +108,7 @@ class Detector:
                 continue
 
             with self._ready:
+                self._inferences += 1
                 if generation != self._generation:
                     continue
                 self._boxes = boxes

@@ -8,7 +8,7 @@ from presence import EventStore
 
 app = Flask(__name__)
 source = os.getenv("VIDEO_SOURCE") or "0"
-events = EventStore(app.root_path)
+events = EventStore(os.getenv("SENTRYCAM_DATA_DIR", app.root_path))
 camera = Camera(int(source) if source.isdecimal() else source, events)
 camera.start()
 atexit.register(camera.close)

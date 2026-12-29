@@ -1,33 +1,69 @@
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SentriCam Live</title>
+    <title>SentryCam</title>
     <style>
-        body { font: 1rem system-ui; max-width: 1100px; margin: auto; padding: 1rem; }
-        #events { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
-        figure { margin: 0; }
-        figure img { width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #111; }
-        figcaption { font-size: .9rem; }
+        body { font: 1rem/1.5 system-ui; max-width: 1200px; margin: auto; padding: 1.5rem; color: #17263b; background: #f4f7fa; }
+        header, .controls, figure { display: flex; align-items: center; gap: 1rem; }
+        header, .controls { flex-wrap: wrap; }
+        header { justify-content: space-between; margin-bottom: 1.5rem; }
+        h1, h2, figure { margin: 0; }
+        h1 { font-size: 1.65rem; letter-spacing: -.04em; }
+        h2 { font-size: 1.15rem; margin-bottom: .5rem; }
+        label { cursor: pointer; }
+        input { accent-color: #08755a; }
+        output { border-radius: 1rem; padding: .25rem .8rem; background: #e1e7ef; font-weight: 600; }
+        output[data-state="On"] { background: #d2f6e7; color: #065541; }
+        output[data-state*="failed"], output[data-state="Status unavailable"] { background: #ffe1dc; color: #902819; }
+        main { display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem; }
+        section { min-width: 0; }
+        .feed, figure img { display: block; background: #101722; border-radius: .65rem; }
+        .feed { width: 100%; }
+        #zone, figcaption span { display: block; font-size: .9rem; color: #506078; }
+        figure { padding: .85rem 0; border-bottom: 1px solid #d5dfea; }
+        figure img { width: clamp(80px, 10vw, 130px); aspect-ratio: 4/3; object-fit: contain; }
+        time { font-weight: 600; font-variant-numeric: tabular-nums; }
+        @media (max-width: 850px) { main { grid-template-columns: 1fr; } body { padding: 1rem; } }
     </style>
 </head>
 <body>
-    <h1>LIVE STREAMING</h1>
-    <p>
+    <header>
+        <h1>SentryCam</h1>
+        <div class="controls">
         <label>
             <input id="detect" type="checkbox" {% if detection.enabled %}checked{% endif %}>
             Person detection (all viewers)
         </label>
-        <output id="status">{{ detection.state }}</output>
-    </p>
-    <div>
-        <img src="{{url_for('video')}}" width="50%" alt="Live camera feed">
-    </div>
-    <h2>Latest 10 presence events</h2>
-    <section id="events">{% include "_events.html" %}</section>
+        <output id="status" for="detect" data-state="{{ detection.state }}">{{ detection.state }}</output>
+        </div>
+    </header>
+    <main>
+        <section>
+            <h2>Live camera</h2>
+            <img class="feed" src="{{ url_for('video') }}" alt="Live camera feed">
+        </section>
+        <section>
+            <h2>Latest 10 presence events</h2>
+            <span id="zone">UTC</span>
+            <div id="events">{% include "_events.html" %}</div>
+        </section>
+    </main>
     <script>
         const historyPanel = document.getElementById("events");
         let previous = historyPanel.innerHTML;
+        const localTime = new Intl.DateTimeFormat(undefined, {
+            dateStyle: "medium", timeStyle: "medium"
+        });
+        document.getElementById("zone").textContent =
+            "Local time · " + localTime.resolvedOptions().timeZone;
+        function formatTimes() {
+            for (const time of historyPanel.querySelectorAll("time")) {
+                time.textContent = localTime.format(new Date(time.dateTime));
+            }
+        }
+        formatTimes();
         async function refreshEvents() {
             try {
                 const response = await fetch("{{ url_for('latest_events') }}", {cache: "no-store"});
@@ -35,6 +71,7 @@
                 const html = await response.text();
                 if (html !== previous) {
                     historyPanel.innerHTML = html;
+                    formatTimes();
                     previous = html;
                 }
             } catch (error) {
@@ -63,9 +100,13 @@
                 const data = await response.json();
                 if (current !== revision) return;
                 toggle.checked = data.enabled;
-                statusText.textContent = data.state;
+                if (statusText.dataset.state !== data.state) {
+                    statusText.dataset.state = statusText.textContent = data.state;
+                }
             } catch {
-                if (current === revision) statusText.textContent = "Status unavailable";
+                if (current === revision) {
+                    statusText.dataset.state = statusText.textContent = "Status unavailable";
+                }
             } finally {
                 if (update) toggle.disabled = false;
             }

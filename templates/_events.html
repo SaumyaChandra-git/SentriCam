@@ -1,10 +1,10 @@
 {% for event in events %}
 <figure>
     {% set image = url_for('snapshot', filename=event.snapshot.split('/')[-1]) %}
-    <a href="{{ image }}"><img src="{{ image }}" alt="Person detected at {{ event.recorded_at }}"></a>
+    <a href="{{ image }}"><img src="{{ image }}" alt="Open snapshot of presence event {{ event.id }}"></a>
     <figcaption>
         <time datetime="{{ event.recorded_at }}">{{ event.recorded_at[:19] | replace('T', ' ') }} UTC</time>
-        <br>{{ "%.1f%%" | format(event.confidence * 100) }} confidence
+        <span>{{ "%.1f%%" | format(event.confidence * 100) }} confidence</span>
     </figcaption>
 </figure>
 {% else %}

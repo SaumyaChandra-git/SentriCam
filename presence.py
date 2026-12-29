@@ -3,8 +3,6 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-import cv2
-
 
 class Presence:
     """Measure absence using monotonic timestamps from accepted frames."""
@@ -46,6 +44,8 @@ class EventStore:
             )""")
 
     def save(self, frame, timestamp, confidence):
+        import cv2
+
         relative = f"snapshots/{uuid4().hex}.jpg"
         path = self.root / relative
         try:
